@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html ng-app="caterApp">
+<head>
+    <title>CaterFlow | Official</title>
+    <script src="https://ajax.googleapis.com/ajax/libs/angularjs/1.8.2/angular.min.js"></script>
+    <script src="https://ajax.googleapis.com/ajax/libs/angularjs/1.8.2/angular-route.js"></script>
+    
+    <style>
+        :root { --primary: #ff5722; --dark: #2c3e50; --green: #27ae60; --blue: #3498db; }
+        body { font-family: 'Segoe UI', sans-serif; background: #f0f2f5; margin: 0; }
+        
+        /* Layout */
+        nav { background: var(--dark); padding: 15px; text-align: center; color: white; font-weight: bold; }
+        .app-container { max-width: 500px; margin: 40px auto; background: white; padding: 30px; border-radius: 12px; box-shadow: 0 4px 10px rgba(0,0,0,0.1); }
+        
+        /* Inputs & Buttons */
+        input { width: 100%; padding: 12px; margin: 8px 0; border: 1px solid #ddd; border-radius: 6px; box-sizing: border-box; }
+        .btn { width: 100%; padding: 12px; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; color: white; margin-top: 10px; }
+        
+        /* Menu Styling */
+        .food-item { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid #eee; }
+        .plate-item { display: flex; justify-content: space-between; font-size: 0.9em; color: #555; padding: 4px 0; }
+        .total-box { margin-top: 20px; padding: 15px; background: #f9f9f9; border-top: 2px solid var(--primary); }
+    </style>
+</head>
+<body ng-controller="MainCtrl">
+
+    <nav ng-show="isLoggedIn">
+        CaterFlow - Welcome, {{loggedUser.name}} | <a href="" ng-click="logout()" style="color: #ff8a65; text-decoration: none;">Logout</a>
+    </nav>
+
+    <div class="app-container">
+        <div ng-view></div>
+    </div>
+
+    <script>
+        var app = angular.module("caterApp", ["ngRoute"]);
+
+        // 1. ROUTING
+        app.config(function($routeProvider) {
+            $routeProvider
+            .when("/login", {
+                template: `
+                    <h2 style="text-align:center">Login</h2>
+                    <input type="email" ng-model="log.email" placeholder="Email Address">
+                    <input type="password" ng-model="log.password" placeholder="Password">
+                    <button class="btn" style="background:var(--blue);" ng-click="doLogin()">LOGIN</button>
+                    <p style="text-align:center">Don't have an account? <a href="#!register">Register</a></p>
+                `,
+                controller: "AuthCtrl"
+            })
+            .when("/register", {
+                template: `
+                    <h2 style="text-align:center">Registration</h2>
+                    <input type="text" ng-model="reg.name" placeholder="Full Name">
+                    <input type="email" ng-model="reg.email" placeholder="Email Address">
+                    <input type="password" ng-model="reg.password" placeholder="Password">
+                    <button class="btn" style="background:var(--green);" ng-click="doRegister()">REGISTER</button>
+                    <p style="text-align:center"><a href="#!login">Back to Login</a></p>
+                `,
+                controller: "AuthCtrl"
+            })
+            .when("/menu", {
+                template: `
+                    <h2>Select Food Items</h2>
+                    <div class="food-item" ng-repeat="item in menu">
+                        <span><strong>{{item.name}}</strong> (₹{{item.price}})</span>
+                        <button ng-click="addToPlate(item)" style="background:var(--primary); color:white; border:none; padding:5px 10px; border-radius:4px; cursor:pointer;">Add</button>
+                    </div>
+
+                    <div class="total-box" ng-show="plate.length > 0">
+                        <h3>Your Plate</h3>
+                        <div class="plate-item" ng-repeat="p in plate track by $index">
+                            <span>{{p.name}}</span>
+                            <span>₹{{p.price}}</span>
+                        </div>
+                        <hr>
+                        <div style="display:flex; justify-content:space-between; font-weight:bold; font-size:1.2em;">
+                            <span>Total:</span>
+                            <span>₹{{getTotal()}}</span>
+                        </div>
+                        <button class="btn" style="background:var(--green);" ng-click="confirm()">PLACE ORDER</button>
+                    </div>
+                `,
+                controller: "FoodCtrl"
+            })
+            .otherwise({ redirectTo: '/login' });
+        });
+
+        // 2. DATA SERVICE (MODEL)
+        app.service('DataService', function() {
+            var users = []; // Data Store for Registration
+            var currentSessionUser = null;
+            
+            var menuItems = [
+                {name: "Vagherela Rotlo", price: 120},
+                {name: "Pasta", price: 250},
+                {name: "Masala Dosa", price: 100},
+                {name: "Cold Drink", price: 40}
+            ];
+
+            return {
+                saveUser: (u) => users.push(u),
+                getUsers: () => users,
+                setSession: (u) => { currentSessionUser = u; },
+                getSession: () => currentSessionUser,
+                getMenu: () => menuItems
+            };
+        });
+
+        // 3. CONTROLLERS
+        app.controller("MainCtrl", function($scope, $location, DataService, $rootScope) {
+            $scope.logout = function() {
+                $rootScope.isLoggedIn = false;
+                DataService.setSession(null);
+                $location.path("/login");
+            };
+        });
+
+        app.controller("AuthCtrl", function($scope, DataService, $location, $rootScope) {
+            $scope.doRegister = function() {
+                if(!$scope.reg.name || !$scope.reg.email) return alert("Fill all details");
+                DataService.saveUser(angular.copy($scope.reg));
+                alert("Registration successful! Please login.");
+                $location.path("/login");
+            };
+
+            $scope.doLogin = function() {
+                var users = DataService.getUsers();
+                var user = users.find(u => u.email == $scope.log.email && u.password == $scope.log.password);
+                
+                if(user) {
+                    DataService.setSession(user);
+                    $rootScope.isLoggedIn = true;
+                    $rootScope.loggedUser = user;
+                    $location.path("/menu");
+                } else {
+                    alert("Invalid Credentials. Did you register?");
+                }
+            };
+        });
+
+        app.controller("FoodCtrl", function($scope, DataService) {
+            $scope.menu = DataService.getMenu();
+            $scope.plate = [];
+
+            $scope.addToPlate = (item) => {
+                $scope.plate.push(angular.copy(item));
+            };
+
+            $scope.getTotal = () => {
+                return $scope.plate.reduce((sum, item) => sum + item.price, 0);
+            };
+
+            $scope.confirm = () => {
+                alert("Order confirmed! Total Amount: ₹" + $scope.getTotal());
+                $scope.plate = [];
+            };
+        });
+    </script>
+</body>
+</html>
